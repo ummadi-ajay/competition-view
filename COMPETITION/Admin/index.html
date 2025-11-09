@@ -1,0 +1,325 @@
+<!-- ===== ADMIN PAGE (editable) — save as admin.html ===== -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Scoreboard Admin (Editable)</title>
+  <style>
+    body{font-family:Arial, sans-serif;background:#f7f7fb;margin:0;padding:20px}
+    h1{margin:0;text-align:center}
+    .bar{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:12px 0}
+    input[type=text]{height:36px;border:1px solid #ddd;border-radius:6px;padding:0 10px}
+    input[type=number]{width:70px}
+    button{background:#111827;color:#fff;border:none;border-radius:6px;padding:8px 12px;cursor:pointer}
+    button.secondary{background:#374151}
+    button.danger{background:#b91c1c}
+    table{width:100%;border-collapse:collapse;margin-top:10px;background:#fff}
+    th,td{border:1px solid #e5e7eb;padding:8px;text-align:center}
+    th{background:#111827;color:#fff}
+    td.namecell{min-width:220px;text-align:left}
+    .row-actions{display:flex;gap:6px;justify-content:center;flex-wrap:wrap}
+    .muted{color:#6b7280;text-align:center;margin-top:6px}
+    .hint{font-size:12px;color:#6b7280}
+  </style>
+</head>
+<body>
+  <h1>Scoreboard Admin (Editable)</h1>
+  <div class="bar">
+    <input id="studentName" type="text" placeholder="Enter student name" />
+    <button id="addStudent">Add Student</button>
+    <button id="addRound">Add Round</button>
+    <button id="reset">Reset Scores</button>
+    <button id="clearAll" class="danger">Clear All</button>
+    <span class="muted" id="savedAt">Saved: —</span>
+  </div>
+  <div class="muted hint" style="text-align:center">Tip: scores are directly editable in the table; use Edit to change a name.</div>
+
+  <table id="scoreTable">
+    <thead>
+      <tr id="headerRow">
+        <th>Name</th>
+        <th>Round 1</th>
+        <th>Total</th>
+        <th>Actions</th>
+      </tr>
+    </thead>
+    <tbody id="scoreBody"></tbody>
+  </table>
+
+  <p class="muted">Open <strong>viewer.html</strong> on any device/browser to see a read-only live view. Both pages must be served from the same origin (or file://) to share localStorage.</p>
+
+  <script>
+    const STORAGE_KEY = 'simple_scoreboard_v1';
+
+    let students = [];
+    let rounds = 1;
+    let editingIndex = -1; // which row is in "rename" mode
+
+    // ---- Load from storage ----
+    function load(){
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if(!raw) return;
+      try{
+        const data = JSON.parse(raw);
+        students = Array.isArray(data.students) ? data.students : [];
+        rounds = Number(data.rounds || 1);
+        if(rounds < 1) rounds = 1;
+      }catch(e){ console.warn('Load failed', e); }
+    }
+
+    // ---- Save to storage ----
+    function save(){
+      const payload = { students, rounds, savedAt: new Date().toISOString() };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+      const ts = new Date(payload.savedAt);
+      document.getElementById('savedAt').textContent = 'Saved: ' + ts.toLocaleString();
+    }
+
+    // ---- Actions ----
+    function addStudent(){
+      const nameInput = document.getElementById('studentName');
+      const name = (nameInput.value || '').trim();
+      if(!name) { alert('Enter a student name!'); return; }
+      const newStudent = { name, scores: Array(rounds).fill(0) };
+      students.push(newStudent);
+      nameInput.value = '';
+      save();
+      renderTable();
+    }
+
+    function addRound(){
+      rounds++;
+      students.forEach(s => s.scores.push(0));
+      save();
+      renderTable();
+    }
+
+    function resetScores(){
+      if(!confirm('Reset all scores to 0?')) return;
+      students.forEach(s => s.scores = Array(rounds).fill(0));
+      save();
+      renderTable();
+    }
+
+    function clearAll(){
+      if(!confirm('Clear all students and reset rounds to 1?')) return;
+      students = [];
+      rounds = 1;
+      editingIndex = -1;
+      save();
+      renderTable();
+    }
+
+    function updateScore(studentIndex, roundIndex, value){
+      students[studentIndex].scores[roundIndex] = Number(value || 0);
+      save();
+      // no need to re-render whole table, but totals depend on it:
+      renderTable();
+    }
+
+    function startEdit(i){
+      editingIndex = i;
+      renderTable();
+      const input = document.getElementById('editName_'+i);
+      if (input) input.focus();
+    }
+
+    function saveEdit(i){
+      const input = document.getElementById('editName_'+i);
+      if(!input) return;
+      const newName = (input.value || '').trim();
+      if(!newName){ alert('Name cannot be empty.'); return; }
+      students[i].name = newName;
+      editingIndex = -1;
+      save();
+      renderTable();
+    }
+
+    function cancelEdit(){
+      editingIndex = -1;
+      renderTable();
+    }
+
+    function deleteStudent(i){
+      const name = students[i]?.name || 'this entry';
+      if(!confirm('Delete '+ name +'?')) return;
+      students.splice(i,1);
+      if (editingIndex === i) editingIndex = -1;
+      save();
+      renderTable();
+    }
+
+    function getTotal(scores){ return (scores||[]).reduce((a,b)=>a+Number(b||0),0); }
+
+    function renderTable(){
+      // Header
+      const headerRow = document.getElementById('headerRow');
+      headerRow.innerHTML =
+        '<th>Name</th>' +
+        Array.from({length: rounds}, (_, i)=>`<th>Round ${i+1}</th>`).join('') +
+        '<th>Total</th>' +
+        '<th>Actions</th>';
+
+      // Body
+      const body = document.getElementById('scoreBody');
+      body.innerHTML = '';
+
+      students.forEach((student, i) => {
+        const tr = document.createElement('tr');
+
+        // Name cell (view or edit mode)
+        let nameCellHtml = '';
+        if (editingIndex === i) {
+          nameCellHtml = `
+            <td class="namecell">
+              <input id="editName_${i}" type="text" value="${student.name.replace(/"/g, '&quot;')}" style="width:100%;height:32px;border:1px solid #ddd;border-radius:6px;padding:0 8px"/>
+            </td>`;
+        } else {
+          nameCellHtml = `<td class="namecell">${student.name}</td>`;
+        }
+
+        // Score cells
+        let scoreCellsHtml = '';
+        student.scores.forEach((score, j) => {
+          scoreCellsHtml += `<td><input type="number" value="${score}" onchange="updateScore(${i}, ${j}, this.value)"></td>`;
+        });
+
+        // Total cell
+        const totalHtml = `<td>${getTotal(student.scores)}</td>`;
+
+        // Actions cell
+        let actionsHtml = '';
+        if (editingIndex === i) {
+          actionsHtml = `
+            <td>
+              <div class="row-actions">
+                <button class="secondary" onclick="saveEdit(${i})">Save</button>
+                <button onclick="cancelEdit()">Cancel</button>
+              </div>
+            </td>`;
+        } else {
+          actionsHtml = `
+            <td>
+              <div class="row-actions">
+                <button class="secondary" onclick="startEdit(${i})">Edit</button>
+                <button class="danger" onclick="deleteStudent(${i})">Delete</button>
+              </div>
+            </td>`;
+        }
+
+        tr.innerHTML = nameCellHtml + scoreCellsHtml + totalHtml + actionsHtml;
+        body.appendChild(tr);
+      });
+    }
+
+    // Wire buttons
+    document.getElementById('addStudent').onclick = addStudent;
+    document.getElementById('addRound').onclick = addRound;
+    document.getElementById('reset').onclick = resetScores;
+    document.getElementById('clearAll').onclick = clearAll;
+
+    // Init
+    load();
+    renderTable();
+
+    // stamp saved time if present
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if(raw){
+      try{
+        const {savedAt} = JSON.parse(raw);
+        if(savedAt){ document.getElementById('savedAt').textContent = 'Saved: ' + new Date(savedAt).toLocaleString(); }
+      }catch{}
+    }
+  </script>
+</body>
+</html>
+
+
+<!-- ===== VIEWER PAGE (read-only) — save as viewer.html ===== -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Scoreboard Viewer (Read-only)</title>
+  <style>
+    body{font-family:Arial, sans-serif;background:#0b0b0e;color:#e5e7eb;margin:0;padding:20px}
+    h1{margin:0 0 8px;text-align:center}
+    .sub{color:#9ca3af;text-align:center;margin-bottom:12px}
+    table{width:100%;border-collapse:collapse;margin-top:10px}
+    th,td{border:1px solid #27272a;padding:8px;text-align:center}
+    th{background:#111217}
+    .grid{display:grid;gap:12px;grid-template-columns:1fr}
+    @media(min-width:900px){.grid{grid-template-columns:2fr 1fr}}
+    .card{background:#111217;border:1px solid #27272a;border-radius:8px;padding:10px}
+    ol{margin:0;padding-left:18px}
+    .muted{color:#9ca3af}
+  </style>
+</head>
+<body>
+  <h1>Scoreboard Viewer</h1>
+  <div class="sub">This page is read-only. Keep <b>admin.html</b> open elsewhere to edit.</div>
+
+  <div class="grid">
+    <div class="card">
+      <table id="table"></table>
+    </div>
+    <div class="card">
+      <div class="muted">Leaderboard</div>
+      <ol id="board"></ol>
+      <div id="stamp" class="muted" style="margin-top:8px"></div>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'simple_scoreboard_v1';
+    let cache = '';
+
+    function totalOf(s){ return (s.scores||[]).reduce((a,b)=>a+Number(b||0),0); }
+
+    function render(data){
+      const table = document.getElementById('table');
+      const board = document.getElementById('board');
+      const stamp = document.getElementById('stamp');
+      const rounds = data.rounds || 1;
+      const students = data.students || [];
+
+      // header
+      let thead = '<thead><tr><th>Name</th>' + Array.from({length: rounds}, (_,i)=>`<th>Round ${i+1}</th>`).join('') + '<th>Total</th></tr></thead>';
+      let tbody = '<tbody>' + students.map(s=>{
+        let row = `<tr><td>${s.name}</td>`;
+        for(let j=0;j<rounds;j++){ row += `<td>${Number((s.scores||[])[j]||0)}</td>`; }
+        row += `<td>${totalOf(s)}</td></tr>`;
+        return row;
+      }).join('') + '</tbody>';
+      table.innerHTML = thead + tbody;
+
+      // leaderboard
+      const sorted = [...students].map(s=>({...s, total: totalOf(s)})).sort((a,b)=> b.total - a.total || a.name.localeCompare(b.name));
+      board.innerHTML = sorted.map((s,i)=>`<li>${i+1}. ${s.name} — <b>${s.total}</b></li>`).join('');
+
+      // stamp
+      if(data.savedAt){ const t = new Date(data.savedAt); stamp.textContent = 'Last update: ' + t.toLocaleString(); }
+      else stamp.textContent = '';
+    }
+
+    function read(){
+      const raw = localStorage.getItem(STORAGE_KEY) || '';
+      if(raw && raw !== cache){
+        cache = raw;
+        try{ render(JSON.parse(raw)); }catch(e){ console.warn('Parse error', e); }
+      }
+    }
+
+    // Poll every second in case 'storage' event doesn't fire (e.g., file:// origin)
+    setInterval(read, 1000);
+
+    // Also react instantly when changes come from another tab/window of same origin
+    window.addEventListener('storage', (e)=>{ if(e.key === STORAGE_KEY) read(); });
+
+    // first paint
+    read();
+  </script>
+</body>
+</html>

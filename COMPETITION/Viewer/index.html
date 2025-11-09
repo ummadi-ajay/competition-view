@@ -1,0 +1,494 @@
+<!-- ===== SCOREBOARD VIEWER (Improved, Read-only, Score = Average) — save as viewer.html ===== -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Maker Works – Scoreboard Viewer (Read-only)</title>
+  <meta name="color-scheme" content="light dark" />
+  <style>
+    :root{
+      --brand:#0a3d62;
+      --accent:#2d89d6;
+      --bg:#f5f7fc;
+      --text:#1f2937;
+      --muted:#6b7280;
+      --border:#e5e7eb;
+      --card:#ffffff;
+      --good:#16a34a;
+      --warn:#f59e0b;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body {font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; background: var(--bg); color: var(--text); margin: 0;}
+    body.big { font-size: 18px; }
+
+    /* Page frame */
+    .container{max-width:1200px;margin:0 auto;padding:20px}
+    .brandbar{display:flex;align-items:center;gap:10px;justify-content:center;margin:0 auto 10px auto}
+    .logo{font-weight:800;letter-spacing:.3px;color:var(--brand);font-size:14px}
+    .title{font-size:13px;color:var(--muted)}
+
+    /* Hero header */
+    .hero{background:linear-gradient(135deg,#e0f2ff,transparent 40%),linear-gradient(45deg,#e6f6ff,transparent 50%),var(--card);border:1px solid var(--border);border-radius:14px;padding:16px 18px;box-shadow:0 6px 18px rgba(0,0,0,.06);text-align:center}
+    h1{margin:0;color:var(--brand);letter-spacing:.2px}
+    .sub{color:var(--muted);margin-top:6px}
+
+    .controls{display:flex;gap:8px;justify-content:center;margin-top:10px;flex-wrap:wrap}
+    .btn{background:var(--brand);color:#fff;border:none;border-radius:10px;padding:8px 12px;cursor:pointer}
+    .btn.light{background:#e8f2ff;color:#0b4a7a;border:1px solid #cae4ff}
+    select, .chip{border:1px solid var(--border);background:#fff;border-radius:10px;padding:8px 10px;color:var(--text)}
+
+    .grid{display:grid;gap:16px;margin-top:16px;grid-template-columns:1fr}
+    @media(min-width:1000px){.grid{grid-template-columns:2fr 1fr}}
+
+    .card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:12px 14px;box-shadow:0 6px 18px rgba(0,0,0,.06)}
+
+    /* Scroll wrapper for wide/long tables */
+    .twrap{overflow:auto;max-height:75vh;border-radius:12px}
+
+    /* Table */
+    table{width:100%;border-collapse:separate;border-spacing:0;margin-top:10px;background:var(--card);border:1px solid var(--border);border-radius:12px;overflow:visible;box-shadow:0 2px 10px rgba(0,0,0,.04)}
+    thead th{position:sticky;top:0;background:var(--accent);color:#fff;z-index:1}
+    th,td{padding:10px 12px;border-bottom:1px solid var(--border);text-align:right;font-variant-numeric:tabular-nums}
+    th:first-child, td:first-child{text-align:left}
+    tbody tr:nth-child(odd) td{background:#fafbff}
+    tbody tr:hover td{background:#f1f5ff}
+    td.name, th.name{white-space:nowrap;max-width:30ch;overflow:hidden;text-overflow:ellipsis}
+
+    /* Sticky first two columns */
+    th.rank, td.rank{position:sticky;left:0;z-index:5;text-align:center;width:60px;background:var(--card)}
+    th.name, td.name{position:sticky;left:60px;z-index:4;background:var(--card)}
+
+    /* Sticky cells adopt row background so they don't look white */
+    tbody tr:nth-child(odd) td.name, tbody tr:nth-child(odd) td.rank{background:#fafbff}
+    tbody tr:hover td.name, tbody tr:hover td.rank{background:#f1f5ff}
+    .is-leader td.name, .is-leader td.rank{background:#ecfdf5 !important}
+    /* Subtle divider on the edge of sticky zone */
+    td.name, th.name, td.rank, th.rank{box-shadow:1px 0 0 0 var(--border);}
+
+    /* Leader highlighting */
+    .is-leader td{background:#ecfdf5 !important}
+    .is-leader td:last-child{font-weight:800;color:var(--good)}
+    td.best{background:#fff8e1 !important}
+
+    /* Total/Score progress bar */
+    .bar{height:8px;background:#eef2ff;border-radius:999px;overflow:hidden}
+    .bar>span{display:block;height:100%;background:var(--accent)}
+
+    /* Right rail */
+    h3{margin:0 0 6px;color:var(--brand)}
+    ol{margin:0;padding-left:20px;color:#333}
+    li{padding:6px 0}
+    #stamp{margin-top:10px;font-size:14px;color:#6b7280;text-align:center}
+
+    /* Round leader badges */
+    .round-wrap{display:grid;gap:6px}
+    .round-item{display:flex;justify-content:space-between;align-items:center;border:1px dashed var(--border);border-radius:10px;padding:8px 10px;background:#fbfdff}
+    .badge{display:inline-block;background:#eef6ff;color:#0b4a7a;padding:2px 8px;border-radius:999px;border:1px solid #dbeafe}
+
+    /* Leaderboard medals */
+    .rank-1{font-weight:800;color:#c084fc}
+    .rank-2{font-weight:700;color:#60a5fa}
+    .rank-3{font-weight:700;color:#34d399}
+
+    .ticker-move{animation:ticker 18s linear infinite}
+    @keyframes ticker{0%{transform:translateX(100%)}100%{transform:translateX(-100%)}}
+    .confetti{position:fixed;top:-10px;width:8px;height:14px;opacity:.9;will-change:transform}
+
+    /* Dark mode (prefers-color-scheme) */
+    @media (prefers-color-scheme: dark){
+      :root{ --bg:#0b1220; --text:#e5e7eb; --muted:#9ca3af; --border:#1f2937; --card:#111827 }
+      tbody tr:nth-child(odd) td{background:#0f172a}
+      tbody tr:hover td{background:#111827}
+      .pill{background:#0f172a}
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- Brand/Header -->
+    <div class="brandbar">
+      <img id="logoImg" alt="Maker Works" style="height:34px;width:auto;display:none" />
+      <div class="logo">MAKER WORKS</div>
+      <div class="title">Official Live Scoreboard</div>
+    </div>
+
+    <!-- Hero -->
+    <div class="hero">
+      <h1 id="compTitle">Competition</h1>
+      <div class="sub">Read-only display. Keep <b>admin.html</b> open elsewhere to edit.</div>
+    </div>
+
+    <!-- Controls -->
+    <div class="controls">
+      <button class="btn" id="fsBtn" title="F: Fullscreen">Fullscreen</button>
+      <button class="btn light" id="bigBtn" title="T: Toggle big text">Big Screen Text</button>
+      <button class="btn light" id="top5Btn" title="Show only top 5 on the right">Show Top 5</button>
+      <select id="theme" title="Theme">
+        <option value="blue">Blue</option>
+        <option value="green">Green</option>
+        <option value="purple">Purple</option>
+        <option value="red">Red</option>
+      </select>
+      <span class="chip" id="clock">--:--</span>
+    </div>
+
+    <div class="grid" id="mainGrid">
+      <!-- LEFT: Table panel -->
+      <div class="card" id="panelTable">
+        <div class="toprow">
+          <span class="pill" id="roundCount">Rounds: —</span>
+          <span id="topNow" class="muted"></span>
+        </div>
+        <div id="ticker" style="margin:8px 0 0; height:28px; overflow:hidden; position:relative; border:1px solid var(--border); border-radius:999px; background:#f7fbff; display:flex; align-items:center; padding:0 10px">
+          <div id="tickerText" style="position:absolute; white-space:nowrap; will-change:transform"></div>
+        </div>
+        <div class="twrap"><table id="table"></table></div>
+      </div>
+
+      <!-- RIGHT: Side panel -->
+      <div class="card" id="panelSide">
+        <h3>Leaderboard (Score)</h3>
+        <div id="podium" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:6px 0 10px"></div>
+        <ol id="board"></ol>
+        <hr style="border:none;border-top:1px solid var(--border);margin:10px 0"/>
+        <h3>Round Leaders</h3>
+        <div id="roundLeaders" class="round-wrap"></div>
+        <div id="stamp" class="muted"></div>
+        <div class="controls" style="margin-top:10px">
+          <button class="btn light" id="rotateBtn">Auto-rotate Panels</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ---- Configuration ----
+    const ORGANIZER = 'Maker Works';
+    const COMPETITION_NAME = 'Autonomous Robotics Challenge';
+    const ORGANIZER_LOGO_URL = ''; // e.g. 'logo.png'
+
+    // Storage key shared with admin.html
+    const STORAGE_KEY = 'simple_scoreboard_v1';
+    let lastLeaderKey = '';
+    let rotateTimer = null;
+    let rotating = false;
+    let cache = '';
+    let showTop5 = false;
+
+    // URL toggles: ?big=1&theme=purple&top5=1&demo=1
+    const params = new URLSearchParams(location.search);
+    if (params.get('big') === '1') document.body.classList.add('big');
+    if (params.get('top5') === '1') showTop5 = true;
+
+    // ---- Helpers ----
+    function sum(arr){ return arr.reduce((a,b)=> a + Number(b||0), 0); }
+    function safeNumber(n){ n = Number(n||0); return Number.isFinite(n)? n : 0; }
+
+    // Average helpers (Score = Average)
+    function fmt(n){ return (Math.round(n * 100) / 100).toFixed(2); }   // 2 decimals
+    function avgOf(s, rounds){
+      const arr = s.scores || [];
+      const sumV = Array.from({length: rounds}, (_,i)=> Number(arr[i]||0))
+                         .reduce((a,b)=> a+b, 0);
+      return rounds > 0 ? sumV / rounds : 0;
+    }
+    function avgUpToRound(s, r){
+      const arr = s.scores || [];
+      const sumV = Array.from({length: r}, (_,i)=> Number(arr[i]||0))
+                         .reduce((a,b)=> a+b, 0);
+      return r > 0 ? sumV / r : 0;
+    }
+    function totalUpToRound(s, r){
+      const arr = s.scores || [];
+      return sum(arr.slice(0, r));
+    }
+
+    function updateTicker(name, score){
+      const el = document.getElementById('tickerText');
+      if (!el) return;
+      if (!name) { el.textContent=''; el.classList.remove('ticker-move'); return; }
+      el.textContent = `Now Leading: ${name} — ${score}`;
+      el.classList.remove('ticker-move');
+      void el.offsetWidth; // restart animation
+      el.classList.add('ticker-move');
+    }
+
+    function burstConfetti(){
+      const colors = ['#f87171','#fbbf24','#34d399','#60a5fa','#a78bfa','#f472b6'];
+      const count = 40;
+      for(let i=0;i<count;i++){
+        const d = document.createElement('div');
+        d.className = 'confetti';
+        d.style.left = Math.random()*100 + 'vw';
+        d.style.background = colors[(Math.random()*colors.length)|0];
+        d.style.transform = 'rotate(' + (Math.random()*360) + 'deg)';
+        document.body.appendChild(d);
+        const duration = 2000 + Math.random()*1500;
+        const x = (Math.random()*2-1) * 100;
+        const y = window.innerHeight + 20;
+        d.animate([
+          { transform: `translate(0,0) rotate(0deg)` },
+          { transform: `translate(${x}px, ${y}px) rotate(720deg)` }
+        ], { duration, easing: 'ease-out' });
+        setTimeout(()=> d.remove(), duration);
+      }
+    }
+
+    function render(data){
+      // logo
+      const logo = document.getElementById('logoImg');
+      if (logo && ORGANIZER_LOGO_URL) { logo.src = ORGANIZER_LOGO_URL; logo.style.display = 'block'; }
+
+      const table = document.getElementById('table');
+      const board = document.getElementById('board');
+      const stamp = document.getElementById('stamp');
+      const roundLeaders = document.getElementById('roundLeaders');
+      const topNow = document.getElementById('topNow');
+      const roundCount = document.getElementById('roundCount');
+      const compTitle = document.getElementById('compTitle');
+
+      const rounds = safeNumber(data.rounds || 1);
+      const students = Array.isArray(data.students) ? data.students.map(s=>({
+        name: String(s.name||'').trim() || '—',
+        scores: Array.isArray(s.scores)? s.scores.map(safeNumber) : []
+      })) : [];
+
+      // Title
+      compTitle.textContent = `${ORGANIZER} — ${COMPETITION_NAME}`;
+      roundCount.textContent = `Rounds: ${rounds}`;
+
+      // Scores table (Score = average)
+      const headerCells = ['Name', ...Array.from({length: rounds}, (_,i)=>`Round ${i+1}`), 'Score'];
+      let thead = '<thead><tr>' + headerCells.map((h,i)=>`<th${i===0?' class="name" style="color:#0b4a7a"':''}>${h}</th>`).join('') + '</tr></thead>';
+      let tbody = '<tbody>' + students.map(s=>{
+        const cells = [`<td class="name" style="color:#0b4a7a" title="${s.name}">${s.name}</td>`];
+        for(let j=0;j<rounds;j++){ cells.push(`<td>${safeNumber((s.scores||[])[j]||0)}</td>`); }
+        cells.push(`<td>${fmt(avgOf(s, rounds))}</td>`);
+        return `<tr>${cells.join('')}</tr>`;
+      }).join('') + '</tbody>';
+      table.innerHTML = thead + tbody;
+
+      // Build rank map by average
+      const ranks = new Map([...students]
+        .map(s=>({ ...s, avg: avgOf(s, rounds)}))
+        .sort((a,b)=> b.avg - a.avg || a.name.localeCompare(b.name))
+        .map((s,i)=>[s.name, i+1]));
+
+      // Insert sticky Rank header (blue)
+      const headerRow = table.querySelector('thead tr');
+      if (headerRow && !headerRow.querySelector('th.rank')) {
+        const thRank = document.createElement('th');
+        thRank.textContent = 'Rank';
+        thRank.className = 'rank';
+        thRank.style.color = '#0b4a7a';
+        headerRow.insertBefore(thRank, headerRow.firstChild);
+      }
+
+      // Add rank cells (blue numbers)
+      const bodyRows = Array.from(table.querySelectorAll('tbody tr'));
+      bodyRows.forEach(tr => {
+        const nameTd = tr.querySelector('td');
+        if (!nameTd) return;
+        nameTd.classList.add('name');
+        if (!tr.querySelector('td.rank')) {
+          const tdRank = document.createElement('td');
+          tdRank.className = 'rank';
+          tdRank.style.color = '#0b4a7a';
+          tdRank.textContent = ranks.get(nameTd.textContent) || '';
+          tr.insertBefore(tdRank, nameTd);
+        }
+      });
+
+      // Per-round best highlight + Score bar (relative to top avg)
+      const maxPerRound = Array.from({length: rounds}, (_,j)=> Math.max(0, ...students.map(s=> Number((s.scores||[])[j]||0))));
+      bodyRows.forEach(tr => {
+        const tds = Array.from(tr.querySelectorAll('td'));
+        for (let j = 0; j < rounds; j++) {
+          const td = tds[j+2]; // after rank+name
+          if (!td) continue;
+          const val = Number(td.textContent || '0');
+          if (val === maxPerRound[j] && maxPerRound[j] > 0) td.classList.add('best');
+        }
+        const scoreTd = tds[tds.length - 1];
+        if (scoreTd && !scoreTd.querySelector('.bar')) {
+          const avg = avgOf(
+            { scores: tds.slice(2, 2+rounds).map(td => Number(td.textContent||0)) },
+            rounds
+          );
+          const topAvgNow = Math.max(0, ...students.map(s => avgOf(s, rounds)));
+          const pct = topAvgNow ? Math.round(100 * avg / topAvgNow) : 0;
+          scoreTd.innerHTML = `<div class="bar"><span style="width:${pct}%"></span></div><div>${fmt(avg)}</div>`;
+        }
+      });
+
+      // Highlight overall leader rows (by average)
+      const topAvg = Math.max(0, ...students.map(s => avgOf(s, rounds)));
+      const leaderNames = new Set(students.filter(s=> avgOf(s, rounds) === topAvg).map(s=> s.name));
+      Array.from(table.querySelectorAll('tbody tr')).forEach(tr => {
+        const name = tr.querySelector('td')?.textContent || '';
+        if(leaderNames.has(name)) tr.classList.add('is-leader');
+      });
+
+      // Overall leaderboard (right) — shows Score (avg)
+      const sorted = [...students].map(s=>({...s, avg: avgOf(s, rounds)})).sort((a,b)=> b.avg - a.avg || a.name.localeCompare(b.name));
+      const boardList = showTop5 ? sorted.slice(0,5) : sorted;
+      board.innerHTML = boardList.map((s,i)=>`<li class="rank-${i+1}"><b>${i+1}.</b> ${s.name} — <b>${fmt(s.avg)}</b></li>`).join('');
+      const podium = document.getElementById('podium');
+      const p = sorted.slice(0,3);
+      podium.innerHTML = p.map((s,i)=>{
+        const medal = i===0?'🥇':i===1?'🥈':'🥉';
+        return `<div style="text-align:center;border:1px solid var(--border);border-radius:12px;padding:10px;background:#fbfdff">
+          <div style="font-size:28px">${medal}</div>
+          <div style="font-weight:700">${s?.name||'-'}</div>
+          <div class="muted">${s? fmt(s.avg): ''}</div>
+        </div>`;
+      }).join('');
+
+      // Current overall leader text + ticker + confetti (by Score)
+      if(sorted.length){
+        const topAvg2 = sorted[0].avg;
+        const leaders = sorted.filter(s=>s.avg===topAvg2).map(s=>s.name);
+        const key = leaders.join('|') + ':' + topAvg2;
+        topNow.textContent = 'Current top: ' + leaders.join(', ') + ' (score ' + fmt(topAvg2) + ')';
+        updateTicker(leaders[0] || '', fmt(topAvg2));
+        if (key !== lastLeaderKey) { lastLeaderKey = key; burstConfetti(); }
+      } else {
+        topNow.textContent = '';
+        updateTicker('', 0);
+      }
+
+      // Round leaders (average after each round)
+      let html = '';
+      for(let r=1;r<=rounds;r++){
+        const entries = students.map(s=>({name:s.name, avg: avgUpToRound(s, r)}));
+        const max = entries.reduce((m,x)=> Math.max(m, x.avg), -Infinity);
+        const tops = entries.filter(x=>x.avg===max);
+        const names = tops.map(x=>`<span class=\"badge\">${x.name} (${fmt(x.avg)})</span>`).join(' ');
+        html += `<div class=\"round-item\"><strong>After Round ${r}</strong><span>${names || '—'}</span></div>`;
+      }
+      roundLeaders.innerHTML = html;
+
+      // Timestamp
+      if(data.savedAt){ const t = new Date(data.savedAt); stamp.textContent = 'Last update: ' + t.toLocaleString(); }
+      else stamp.textContent = '';
+    }
+
+    function read(){
+      const raw = localStorage.getItem(STORAGE_KEY) || '';
+      if(raw && raw !== cache){
+        cache = raw;
+        try{ render(JSON.parse(raw)); }catch(e){ console.warn('Parse error', e); }
+      }
+    }
+
+    // Demo data for preview if no storage and ?demo=1
+    function maybeDemo(){
+      if (localStorage.getItem(STORAGE_KEY)) return;
+      if (params.get('demo') === '1'){
+        const demo = {
+          rounds: 4,
+          students: [
+            { name:'Team Alpha', scores:[10,12,8,15] },
+            { name:'Team Beta', scores:[9,14,9,14] },
+            { name:'Team Gamma', scores:[8,10,10,10] },
+            { name:'Team Delta', scores:[12,12,12,12] }
+          ],
+          savedAt: Date.now()
+        };
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(demo));
+      }
+    }
+
+    // Poll + listen
+    setInterval(read, 1000);
+    window.addEventListener('storage', (e)=>{ if(e.key === STORAGE_KEY) read(); });
+    maybeDemo();
+    read();
+
+    // Controls
+    const fsBtn = document.getElementById('fsBtn');
+    if (fsBtn) fsBtn.onclick = ()=>{
+      const el = document.documentElement;
+      if (!document.fullscreenElement) { el.requestFullscreen?.(); }
+      else { document.exitFullscreen?.(); }
+    };
+    const bigBtn = document.getElementById('bigBtn');
+    if (bigBtn) bigBtn.onclick = ()=>{ document.body.classList.toggle('big'); };
+
+    const themeSel = document.getElementById('theme');
+    if (themeSel) themeSel.onchange = ()=>{
+      const v = themeSel.value;
+      const root = document.documentElement;
+      const themes = {
+        blue:  { brand:'#0a3d62', accent:'#2d89d6' },
+        green: { brand:'#065f46', accent:'#10b981' },
+        purple:{ brand:'#5b21b6', accent:'#8b5cf6' },
+        red:   { brand:'#7f1d1d', accent:'#ef4444' },
+      };
+      const t = themes[v] || themes.blue;
+      root.style.setProperty('--brand', t.brand);
+      root.style.setProperty('--accent', t.accent);
+    };
+
+    const top5Btn = document.getElementById('top5Btn');
+    if (top5Btn) top5Btn.onclick = ()=>{
+      showTop5 = !showTop5;
+      top5Btn.textContent = showTop5 ? 'Show All' : 'Show Top 5';
+      read();
+    };
+
+    const rotateBtn = document.getElementById('rotateBtn');
+    if (rotateBtn) rotateBtn.onclick = ()=>{
+      rotating = !rotating;
+      rotateBtn.textContent = rotating ? 'Stop Auto-rotate' : 'Auto-rotate Panels';
+      if (rotating) {
+        rotateTimer && clearInterval(rotateTimer);
+        rotateTimer = setInterval(()=>{
+          const tablePanel = document.getElementById('panelTable');
+          const sidePanel = document.getElementById('panelSide');
+          if (!tablePanel || !sidePanel) return;
+          const showTable = tablePanel.style.display !== 'none';
+          tablePanel.style.display = showTable ? 'none' : '';
+          sidePanel.style.display = showTable ? '' : 'none';
+        }, 8000);
+      } else {
+        rotateTimer && clearInterval(rotateTimer);
+        document.getElementById('panelTable').style.display = '';
+        document.getElementById('panelSide').style.display = '';
+      }
+    };
+
+    // Keyboard shortcuts
+    window.addEventListener('keydown', (e)=>{
+      if (e.key.toLowerCase() === 'f') fsBtn?.click();
+      if (e.key.toLowerCase() === 't') bigBtn?.click();
+    });
+
+    // Live clock
+    const clock = document.getElementById('clock');
+    setInterval(()=>{ clock.textContent = new Date().toLocaleTimeString(); }, 1000);
+
+    // Apply theme from URL param
+    (function(){
+      const v = params.get('theme');
+      if (!v) return;
+      const root = document.documentElement;
+      const themes = {
+        blue:  { brand:'#0a3d62', accent:'#2d89d6' },
+        green: { brand:'#065f46', accent:'#10b981' },
+        purple:{ brand:'#5b21b6', accent:'#8b5cf6' },
+        red:   { brand:'#7f1d1d', accent:'#ef4444' },
+      };
+      const t = themes[v];
+      if (t){
+        root.style.setProperty('--brand', t.brand);
+        root.style.setProperty('--accent', t.accent);
+        const sel = document.getElementById('theme');
+        if (sel) sel.value = v;
+      }
+    })();
+  </script>
+</body>
+</html>
